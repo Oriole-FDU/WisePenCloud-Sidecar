@@ -288,3 +288,88 @@ export const NotePatchRequestSchema = z.object({
     });
   }
 });
+
+/**
+ * Note 读取请求
+ */
+export const NoteViewRequestSchema = z.object({
+  detail: z.enum(['text', 'outline', 'rich']).optional(),
+  blockIds: z.array(nonEmptyString('blockIds')).min(1).max(50).optional(),
+  aroundBlockId: nonEmptyString('aroundBlockId').optional(),
+  before: z.number().int().min(0).max(50).optional(),
+  after: z.number().int().min(0).max(50).optional(),
+  maxBlocks: z.number().int().min(1).max(500).optional(),
+  includeAiContent: z.boolean().optional(),
+}).passthrough().superRefine((value, ctx) => {
+  if (value.blockIds && value.aroundBlockId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['blockIds'],
+      message: 'blockIds 和 aroundBlockId 不能同时使用',
+    });
+  }
+  if (value.detail === 'rich' && !value.blockIds && !value.aroundBlockId && (value.maxBlocks ?? 200) > 50) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['detail'],
+      message: 'rich 读取必须指定 blockIds、aroundBlockId，或把 maxBlocks 限制在 50 以内',
+    });
+  }
+});
+
+/** Note 块级纯文本搜索请求 */
+export const NoteGrepRequestSchema = z.object({
+  query: nonEmptyString('query'),
+  caseSensitive: z.boolean().optional(),
+  maxMatches: z.number().int().min(1).max(100).optional(),
+  blockIds: z.array(nonEmptyString('blockIds')).min(1).max(200).optional(),
+  includeAiContent: z.boolean().optional(),
+}).passthrough();
+
+/**
+ * 高层语义编辑操作
+ */
+export const NoteSemanticEditSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('replaceText'),
+    blockId: nonEmptyString('blockId'),
+    oldText: nonEmptyString('oldText'),
+    newText: z.string(),
+  }).passthrough(),
+  z.object({
+    kind: z.literal('replaceTableCellText'),
+    blockId: nonEmptyString('blockId'),
+    row: z.number().int().min(0),
+    column: z.number().int().min(0),
+    oldText: nonEmptyString('oldText'),
+    newText: z.string(),
+  }).passthrough(),
+  z.object({
+    kind: z.literal('deleteBlock'),
+    blockId: nonEmptyString('blockId'),
+  }).passthrough(),
+  z.object({
+    kind: z.literal('insertBefore'),
+    anchorBlockId: nonEmptyString('anchorBlockId'),
+    markdown: nonEmptyString('markdown'),
+  }).passthrough(),
+  z.object({
+    kind: z.literal('insertAfter'),
+    anchorBlockId: nonEmptyString('anchorBlockId'),
+    markdown: nonEmptyString('markdown'),
+  }).passthrough(),
+  z.object({
+    kind: z.literal('append'),
+    markdown: nonEmptyString('markdown'),
+  }).passthrough(),
+  z.object({
+    kind: z.literal('initialize'),
+    markdown: nonEmptyString('markdown'),
+  }).passthrough(),
+]);
+
+/** 原子语义编辑请求 */
+export const NoteSemanticEditRequestSchema = z.object({
+  version: nonEmptyString('version').refine((value) => value.startsWith('yjs-v1:'), 'version 格式无效'),
+  edits: z.array(NoteSemanticEditSchema).min(1).max(100),
+}).passthrough();

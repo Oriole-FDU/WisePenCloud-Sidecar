@@ -8,10 +8,11 @@ import { APP_PIPE } from '@nestjs/core';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { AiNoteController } from './controllers/ai-note-controller';
 import { HealthController } from './controllers/health-controller';
+import { NoteImportController } from './controllers/note-import-controller';
 import { HeaderInterceptorMiddleware } from './header-interceptor.middleware';
 
 @Module({
-  controllers: [AiNoteController, HealthController],
+  controllers: [AiNoteController, NoteImportController, HealthController],
   providers: [
     {
       provide: APP_PIPE,

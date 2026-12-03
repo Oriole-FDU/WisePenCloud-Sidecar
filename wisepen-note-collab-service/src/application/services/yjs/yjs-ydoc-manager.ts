@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import * as Y from 'yjs';
 import { getLatestSnapshot } from '../../../infrastructure/external-client/note-service-client';
@@ -36,6 +37,15 @@ export async function loadDocFromNoteService(
     stateVector: Y.encodeStateVector(yDoc),
     version: Number(version) || 0,
   };
+}
+
+/**
+ * 根据完整 Yjs 状态的内容生成 Yjs 文档版本号
+ */
+export function getReadableVersion(yDoc: Y.Doc): string {
+  const encodedState = Y.encodeStateAsUpdate(yDoc);
+  const digest = createHash('sha256').update(encodedState).digest('base64url');
+  return `yjs-v1:${digest}`;
 }
 
 // 生成当前 YDoc 的完整快照

@@ -2,8 +2,12 @@ import type { z } from 'zod';
 import type {
   PatchBlockAttrPrimitiveSchema,
   NotePatchRequestSchema,
+  NoteGrepRequestSchema,
   NoteReadRequestSchema,
   NoteReadScopeSchema,
+  NoteSemanticEditRequestSchema,
+  NoteSemanticEditSchema,
+  NoteViewRequestSchema,
   PatchContentSchema,
   PatchInlineItemSchema,
   PatchInlineMarkSchema,
@@ -15,6 +19,18 @@ export type NoteReadRequest = z.infer<typeof NoteReadRequestSchema>;
 
 /** 读取接口的范围参数 */
 export type NoteReadScope = z.infer<typeof NoteReadScopeSchema>;
+
+/** 读取笔记视图接口请求体 */
+export type NoteViewRequest = z.infer<typeof NoteViewRequestSchema>;
+
+/** 搜索文本接口请求体 */
+export type NoteGrepRequest = z.infer<typeof NoteGrepRequestSchema>;
+
+/** 高层语义编辑操作 */
+export type NoteSemanticEdit = z.infer<typeof NoteSemanticEditSchema>;
+
+/** 应用一组语义编辑的请求体 */
+export type NoteSemanticEditRequest = z.infer<typeof NoteSemanticEditRequestSchema>;
 
 /** AI patch 写入接口请求体，包含 patchId 和 一组要应用到笔记上的操作 */
 export type NotePatchRequest = z.infer<typeof NotePatchRequestSchema>;

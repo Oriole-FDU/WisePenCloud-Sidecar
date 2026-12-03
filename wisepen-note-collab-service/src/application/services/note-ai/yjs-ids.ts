@@ -1,16 +1,4 @@
-import { createHash } from 'crypto';
-import * as Y from 'yjs';
-
-/**
- * 为当前 Y.Doc 生成可读版本号
- *
- * 版本号基于 Y.encodeStateAsUpdate 的完整状态哈希，格式固定为 yjs-v1:<digest>
- */
-export function getReadableVersion(doc: Y.Doc): string {
-  const encodedState = Y.encodeStateAsUpdate(doc);
-  const digest = createHash('sha256').update(encodedState).digest('base64url');
-  return `yjs-v1:${digest}`;
-}
+import { createHash } from 'node:crypto';
 
 /**
  * 为 AI 插入块生成确定性块 ID

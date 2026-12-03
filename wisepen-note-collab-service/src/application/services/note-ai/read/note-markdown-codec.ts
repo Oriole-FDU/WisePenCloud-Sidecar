@@ -1,10 +1,10 @@
 import {
-  NoteBlock,
   NoteBlockContent,
   NoteInline,
   NoteInlineText,
   NoteTableContent,
-} from '../note-types';
+} from '../../note/model/note-content-types';
+import { NoteBlock } from './note-read-model';
 
 function normalizeText(value: string): string {
   return value.replace(/\r\n?/g, '\n');
@@ -141,6 +141,24 @@ function renderBlocks(blocks: NoteBlock[], depth = 0): string {
     .map((block) => renderBlock(block, depth))
     .filter(Boolean)
     .join('\n\n');
+}
+
+/**
+ * 把单个块渲染成 AI 友好的 Markdown，不递归包含子块
+ *
+ * 块 ID 和层级由调用方作为独立元数据返回，不能混进 Markdown 正文，否则模型回写时容易把锚点当成内容。
+ */
+export function renderNoteBlockMarkdown(block: NoteBlock, depth = 0): string {
+  return renderBlock({ ...block, children: [] }, depth).trim();
+}
+
+/**
+ * 提取单个块的可搜索纯文本
+ *
+ * grep 使用这个投影而不是 Markdown，避免粗体标记和链接语法干扰普通文字匹配。
+ */
+export function renderNoteBlockPlainText(block: NoteBlock): string {
+  return getPlainBlockText(block.content);
 }
 
 export function renderNoteMarkdown(blocks: NoteBlock[]): string {

@@ -1,18 +1,46 @@
 import * as Y from 'yjs';
 import {
-  NoteBlock,
   NoteInline,
   NoteInlineLink,
   NoteInlineText,
   NoteTableCell,
   NoteTableContent,
-} from '../note-types';
+} from '../../note/model/note-content-types';
+import { NoteBlock } from './note-read-model';
 import { asFiniteNumber, asString, isRecord } from '../utils';
 
 const DOCUMENT_STORE = 'document-store';
 const AI_CONTENT_STORE = 'ai-content-store';
+const SUPPORTED_BLOCK_TYPES = new Set([
+  'paragraph',
+  'heading',
+  'quote',
+  'bulletListItem',
+  'numberedListItem',
+  'checkListItem',
+  'toggleListItem',
+  'codeBlock',
+  'highlightBlock',
+  'mermaid',
+  'table',
+  'math',
+]);
+const TRANSPARENT_INLINE_CONTAINER_TYPES = new Set(['tableParagraph']);
+const SUPPORTED_TABLE_CELL_ATTRIBUTES = new Set([
+  'backgroundColor',
+  'colspan',
+  'colwidth',
+  'rowspan',
+  'textAlignment',
+  'textColor',
+]);
 
 type XmlParent = Y.XmlFragment | Y.XmlElement;
+
+interface InlineReadResult {
+  items: NoteInline[];
+  unsupportedNodeTypes: Set<string>;
+}
 
 /**
  * 读取 BlockNote/Yjs 属性值中的真实业务值
@@ -100,20 +128,35 @@ function readXmlText(text: Y.XmlText): NoteInline[] {
  *
  * inlineMath 是明确支持的特殊节点；其他内联元素按容器处理，继续递归读取其中的 Y.XmlText/Y.XmlElement
  */
-function readInlineElement(element: Y.XmlElement): NoteInline[] {
+function readInlineElement(element: Y.XmlElement): InlineReadResult {
   if (element.nodeName === 'inlineMath') {
-    return [
-      {
-        type: 'inlineMath',
-        props: { expression: asString(element.getAttribute('expression')) },
-      },
-    ];
+    return {
+      items: [
+        {
+          type: 'inlineMath',
+          props: { expression: asString(element.getAttribute('expression')) },
+        },
+      ],
+      unsupportedNodeTypes: new Set(),
+    };
   }
 
-  const result: NoteInline[] = [];
+  const result: InlineReadResult = {
+    items: [],
+    unsupportedNodeTypes: new Set(),
+  };
+  // tableParagraph 只是 BlockNote 表格单元格里的透明文本容器；其他未知节点虽然继续读取可见文本，
+  // 但必须标记为 partial，防止后续语义编辑用降级后的文本覆盖其原始结构。
+  if (!TRANSPARENT_INLINE_CONTAINER_TYPES.has(element.nodeName)) {
+    result.unsupportedNodeTypes.add(element.nodeName);
+  }
   for (const child of element.toArray()) {
-    if (child instanceof Y.XmlText) result.push(...readXmlText(child));
-    if (child instanceof Y.XmlElement) result.push(...readInlineElement(child));
+    if (child instanceof Y.XmlText) result.items.push(...readXmlText(child));
+    if (child instanceof Y.XmlElement) {
+      const nested = readInlineElement(child);
+      result.items.push(...nested.items);
+      nested.unsupportedNodeTypes.forEach((type) => result.unsupportedNodeTypes.add(type));
+    }
   }
   return result;
 }
@@ -123,11 +166,18 @@ function readInlineElement(element: Y.XmlElement): NoteInline[] {
  *
  * 把直接和间接子节点里的文本、链接、inlineMath 展平成 NoteInline 数组
  */
-function readPatchBlockContent(element: Y.XmlElement): NoteInline[] {
-  const result: NoteInline[] = [];
+function readPatchBlockContent(element: Y.XmlElement): InlineReadResult {
+  const result: InlineReadResult = {
+    items: [],
+    unsupportedNodeTypes: new Set(),
+  };
   for (const child of element.toArray()) {
-    if (child instanceof Y.XmlText) result.push(...readXmlText(child));
-    if (child instanceof Y.XmlElement) result.push(...readInlineElement(child));
+    if (child instanceof Y.XmlText) result.items.push(...readXmlText(child));
+    if (child instanceof Y.XmlElement) {
+      const nested = readInlineElement(child);
+      result.items.push(...nested.items);
+      nested.unsupportedNodeTypes.forEach((type) => result.unsupportedNodeTypes.add(type));
+    }
   }
   return result;
 }
@@ -150,29 +200,53 @@ function directElements(element: Y.XmlElement, names: readonly string[]): Y.XmlE
  * 读取 tableRow 下的 tableCell/tableHeader，保留单元格文本和基础布局属性，并根据连续 header 行/列推导 headerRows/headerCols
  * 列宽从第一行读取，缺失时回退 100
  */
-export function readTableContent(element: Y.XmlElement): NoteTableContent {
+export function readTableContent(
+  element: Y.XmlElement,
+  unsupportedNodeTypes: Set<string> = new Set(),
+): NoteTableContent {
   const rowElements = directElements(element, ['tableRow']);
   const firstRowCells = rowElements[0]
     ? directElements(rowElements[0], ['tableCell', 'tableHeader'])
     : [];
 
-  const rows = rowElements.map((rowElement) => ({
-    cells: directElements(rowElement, ['tableCell', 'tableHeader']).map((cellElement) => {
-      const attributes = readAttributes(cellElement);
-      const cell: NoteTableCell = {
-        type: 'tableCell',
-        content: readPatchBlockContent(cellElement),
-        props: {
-          colspan: asFiniteNumber(attributes.colspan, 1),
-          rowspan: asFiniteNumber(attributes.rowspan, 1),
-          backgroundColor: asString(attributes.backgroundColor, 'default'),
-          textColor: asString(attributes.textColor, 'default'),
-          textAlignment: asString(attributes.textAlignment, 'left'),
-        },
-      };
-      return cell;
-    }),
-  }));
+  const tableChildren = element.toArray().filter((child): child is Y.XmlElement => child instanceof Y.XmlElement);
+  tableChildren
+    .filter((child) => child.nodeName !== 'tableRow')
+    .forEach((child) => unsupportedNodeTypes.add(child.nodeName));
+
+  const rows = rowElements.map((rowElement) => {
+    Object.keys(rowElement.getAttributes())
+      .forEach((key) => unsupportedNodeTypes.add(`tableRow@${key}`));
+    rowElement.toArray()
+      .filter(
+        (child): child is Y.XmlElement => child instanceof Y.XmlElement
+          && child.nodeName !== 'tableCell'
+          && child.nodeName !== 'tableHeader',
+      )
+      .forEach((child) => unsupportedNodeTypes.add(child.nodeName));
+    return {
+      cells: directElements(rowElement, ['tableCell', 'tableHeader']).map((cellElement) => {
+        const attributes = readAttributes(cellElement);
+        Object.keys(attributes)
+          .filter((key) => !SUPPORTED_TABLE_CELL_ATTRIBUTES.has(key))
+          .forEach((key) => unsupportedNodeTypes.add(`tableCell@${key}`));
+        const inline = readPatchBlockContent(cellElement);
+        inline.unsupportedNodeTypes.forEach((type) => unsupportedNodeTypes.add(type));
+        const cell: NoteTableCell = {
+          type: 'tableCell',
+          content: inline.items,
+          props: {
+            colspan: asFiniteNumber(attributes.colspan, 1),
+            rowspan: asFiniteNumber(attributes.rowspan, 1),
+            backgroundColor: asString(attributes.backgroundColor, 'default'),
+            textColor: asString(attributes.textColor, 'default'),
+            textAlignment: asString(attributes.textAlignment, 'left'),
+          },
+        };
+        return cell;
+      }),
+    };
+  });
 
   let headerRows = 0;
   for (const rowElement of rowElements) {
@@ -242,19 +316,34 @@ function readBlockContainer(
   if (!blockElement || typeof id !== 'string' || id.length === 0) return undefined;
 
   const childGroup = findChildGroup(container);
+  const unsupportedNodeTypes = new Set<string>();
+  let content: NoteBlock['content'];
+  if (blockElement.nodeName === 'table') {
+    content = readTableContent(blockElement, unsupportedNodeTypes);
+  } else if (blockElement.nodeName === 'math') {
+    content = asString(blockElement.getAttribute('expression'));
+  } else {
+    const inline = readPatchBlockContent(blockElement);
+    content = inline.items;
+    inline.unsupportedNodeTypes.forEach((type) => unsupportedNodeTypes.add(type));
+  }
+  const fidelity = !SUPPORTED_BLOCK_TYPES.has(blockElement.nodeName)
+    ? 'opaque'
+    : unsupportedNodeTypes.size > 0
+      ? 'partial'
+      : 'full';
   const block: NoteBlock = {
     id,
     type: blockElement.nodeName,
     props: readAttributes(blockElement),
-    content:
-      blockElement.nodeName === 'table'
-        ? readTableContent(blockElement)
-        : blockElement.nodeName === 'math'
-          ? asString(blockElement.getAttribute('expression'))
-          : readPatchBlockContent(blockElement),
+    content,
     children: childGroup
       ? readBlockGroup(childGroup, aiContentStore, includeAiContent)
       : [],
+    readMetadata: {
+      fidelity,
+      unsupportedNodeTypes: [...unsupportedNodeTypes].sort(),
+    },
   };
   if (includeAiContent && aiContentStore.has(id)) {
     block.aiContent = aiContentStore.get(id);

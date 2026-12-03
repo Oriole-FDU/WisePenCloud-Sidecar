@@ -5,7 +5,7 @@ import {
   findBlockLocation,
   getAiContentStore,
   insertEmptyBlock,
-} from './note-ydoc-writer';
+} from './note-ydoc-ai-suggestion-writer';
 import {
   decodePatchContent,
   emptyNoteBlockContent,
@@ -18,7 +18,8 @@ import {
   PatchOperation,
 } from '../request-types';
 import { jsonEqual } from '../utils';
-import { createDeterministicBlockId, getReadableVersion } from '../yjs-ids';
+import { getReadableVersion } from '../../yjs';
+import { createDeterministicBlockId } from '../yjs-ids';
 
 /**
  * 构造单条 AI patch 操作的冲突结果

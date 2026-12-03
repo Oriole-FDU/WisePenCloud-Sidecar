@@ -1,12 +1,4 @@
-/**
- * AI-Note 的文档模型层，即 AI 读写 Note 的中间文档结构
- */
-
-export interface Note {
-  resourceId: string;
-  version: string;
-  blocks: NoteBlock[];
-}
+/** Markdown、Yjs writer 和 AI 读写共同使用的 Note 正文内容模型。 */
 
 export interface NoteInlineText {
   type: 'text';
@@ -49,11 +41,3 @@ export interface NoteTableContent {
 
 export type NoteBlockContent = NoteInline[] | NoteTableContent | string | undefined;
 
-export interface NoteBlock {
-  id: string;
-  type: string;
-  props: Record<string, unknown>;
-  content: NoteBlockContent;
-  aiContent?: unknown;
-  children: NoteBlock[];
-}

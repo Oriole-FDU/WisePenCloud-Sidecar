@@ -1,5 +1,5 @@
 import { PatchContent, PatchInlineItem } from '../request-types';
-import { NoteBlockContent, NoteInline, NoteInlineText, NoteTableContent } from '../note-types';
+import { NoteBlockContent, NoteInline, NoteInlineText, NoteTableContent } from '../../note/model/note-content-types';
 
 const INLINE_BLOCK_TYPES = new Set([
   'paragraph',

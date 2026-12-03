@@ -1,4 +1,5 @@
-import { Note, NoteBlock, NoteInline, NoteTableContent } from '../note-types';
+import { NoteInline, NoteTableContent } from '../../note/model/note-content-types';
+import { Note, NoteBlock } from './note-read-model';
 import { isRecord } from '../utils';
 
 const XML_ELEMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*$/;

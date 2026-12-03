@@ -1,6 +1,6 @@
 import { Room } from '../../yjs/types';
-import { getReadableVersion } from '../yjs-ids';
-import { Note } from '../note-types';
+import { getReadableVersion } from '../../yjs';
+import { Note } from './note-read-model';
 import { NoteReadRequest } from '../request-types';
 import { readNoteBlocks } from './note-ydoc-reader';
 
